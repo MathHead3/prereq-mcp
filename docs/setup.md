@@ -57,8 +57,8 @@ Merge just `prereq` into your existing `mcpServers` object. For more about each 
 ## Check the connection
 
 - **Codex** — Run `codex mcp get prereq --json`. Look for an enabled stdio server. Start a fresh conversation if tools haven’t refreshed.
-- **Claude Code** — Run `claude mcp get prereq`. Setup uses user scope, so the server is available across your projects.
-- **Claude Desktop** — Fully quit and reopen the app after changing the config. Check the local server named `prereq` in Developer settings.
+- **Claude Code** — Run `claude mcp get prereq` in a project you already trust. The CLI can report “Not checked” in an untrusted directory even when the registration is correct. Setup uses user scope across projects.
+- **Claude Desktop** — Let any running tasks finish, then fully quit and reopen Claude. In **Settings → Desktop app**, choose **Manage** beside **Extensions**. Look for `prereq` under **Local MCP servers**. Some versions show that list under **Developer**. [Local Code sessions also load the Desktop configuration](https://code.claude.com/docs/en/desktop). Use `setup claude-code` for the standalone CLI.
 - **Any client** — Ask “Prereq, what do you remember about binary search?” An empty answer is expected for a new notebook. A standalone server started without arguments waits for protocol input. Use `--version` for a quick terminal check.
 
 If Node moved after an upgrade, update the executable path in the client. If you use custom environment settings, ensure both clients point at the same absolute `PREREQ_HOME`. An old draft cannot be approved after its process exits. Ask for a new suggestion.
