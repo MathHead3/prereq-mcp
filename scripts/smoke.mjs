@@ -54,13 +54,21 @@ try {
   const match = await call(second, 'recall', { ...query, mode: 'check' });
   assert.equal(match.notes[0].question, note.question);
   assert.equal(match.notes[0].observation, 'I needed a hint about stale responses.');
+  const transfer = await call(second, 'recall', {
+    topic: 'Autocomplete', prerequisites: ['stale response', 'input events'],
+  });
+  assert.equal(transfer.notes.length, 1);
+  assert.equal(transfer.notes[0].prerequisite, 'stale response');
+  assert.equal(transfer.notes[0].question, undefined);
+  assert.equal(transfer.nextPractice, undefined);
+  assert.deepEqual((await call(second, 'recall', { topic: 'Autocomplete', mode: 'recall' })).notes, []);
   const replacement = await call(first, 'propose_note', note);
   assert.equal(replacement.action, 'replace');
   const forget = await call(second, 'propose_forget', { id: saved.id });
   assert.equal((await call(second, 'resolve_note', { draftId: forget.draftId, decision: 'forget' })).status, 'forgotten');
   await call(first, 'resolve_note', { draftId: replacement.draftId, decision: 'save' }, true);
   assert.deepEqual((await call(first, 'recall', query)).notes, []);
-  console.log('Two stdio hosts passed — discovery, draft isolation, revision, approval, recall, removal and stale writes.');
+  console.log('Two stdio hosts passed — discovery, draft isolation, revision, approval, cross-topic recall, removal and stale writes.');
 } finally {
   await Promise.all(clients.map(c => c.close()));
   rmSync(root, { recursive: true, force: true });

@@ -8,14 +8,24 @@ Use Prereq only for a direct request to learn, practice, recall or manage a note
 
 | Tool | Input | Behavior |
 | --- | --- | --- |
-| `recall` | `topic` or `project`, optional `mode` | Returns up to three matching approved notes and a short guide. The only read-only tool. |
+| `recall` | `topic` or `project`, optional `mode` and `prerequisites` | Returns up to three matching approved notes and a short guide. The only read-only tool. |
 | `propose_note` | `concept`, `observation`, `basis`, optional `project` and `question` | Previews an addition or replacement. An identical note returns `unchanged`. |
 | `propose_forget` | `id` from a relevant lookup | Previews one removal. |
 | `resolve_note` | `draftId`, `decision`, optional `changes` | Resolves one preview in chat mode after the learner responds. |
 
 `explain` is the default mode. Answer the question, using the current project as an example. `check` is for explicitly requested practice. It can include a saved question and a cue for how much support to offer. `recall` reports what the notes establish without teaching a lesson. Optional prompts are `explain`, `check` and `remember`, each with an optional topic.
 
-A topic matches a concept, a project name or significant whole words in a single field. Exact concept matches rank first. A project filter narrows the results to one case-insensitive label. Omit it to transfer an idea to another project. There are no embeddings or remote lookups. A missed match does not establish a knowledge gap.
+Exact concepts rank first. Other matches need all significant query words in the same note, even when they span the concept, project label and observation. Lookup recognizes common English plurals and a small set of abbreviations like ML and PCA. A project filter narrows all results to one case-insensitive label. Omit it to transfer an idea to another project. When `hasMore` is true, more direct matches exist beyond the three shown. A missed match does not establish a knowledge gap.
+
+### Use prior knowledge in one lookup
+
+For an explanation or practice question, the assistant may name up to two specific prerequisites in the same call.
+
+```json
+{ "topic": "Self-attention", "prerequisites": ["dot product", "softmax"] }
+```
+
+Direct matches get priority. If space remains, each prerequisite can contribute one approved note, marked with `prerequisite`. Use these notes only to pick an appropriate example and starting point. They cannot supply a saved practice question for the new topic. Memory-only lookups reject prerequisites to keep the answer focused. There are no embeddings or remote lookups.
 
 ## Example exchange
 
@@ -55,7 +65,7 @@ Only `save` can commit an addition or replacement. Only `forget` can confirm a r
 | `explained` | They explained the mechanism independently. |
 | `applied` | They applied the idea independently to a different case. |
 
-Use at most 64 characters for the project, 80 for the concept, 240 for the observation and 200 for the optional question. Avoid personal identifiers, paths, links, transcripts and credentials. Input checks catch some common accidental pastes. They cannot detect all confidential content.
+Use at most 64 characters for the project, 80 for the concept, 240 for the observation and 200 for the optional question. Avoid personal identifiers, paths, links, transcripts and credentials. Input checks catch some common accidental pastes. They cannot detect all confidential content. If a newer check flags text approved in an older version, the server masks it in responses and leaves the stored note intact. You can still request removal.
 
 ## Storage and confirmation boundaries
 

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { normalize, selectNotes } from './retrieval.js';
+export { findNotes, key } from './retrieval.js';
 
 // Human-readable labels distinguish exposure from evidence. No grades or
 // confidence estimates are inferred from a project or from an agent's output.
@@ -13,14 +15,27 @@ export const evidence = {
 
 export class NoteError extends Error {}
 
-export const normalize = text => text.replace(/\s+/gu, ' ').trim();
-export const key = text => normalize(text.normalize('NFKC')).toLowerCase();
-
 // Do not request files, paths or credentials. This catches common accidental
 // pastes. It cannot recognize every form of sensitive information.
-const unsafe = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]|(?:^|\s)(?:\/(?:Users|home|private|var|tmp)\/|[A-Za-z]:[\\/]|~\/)|(?:https?|file):\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}|-----BEGIN .*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-)[\w-]{10,}|(?:passw(?:or)?d|secret|api[\s_-]*key|auth[\s_-]*token)\s*[=:]\s*\S+/iu;
-export const short = max => z.string().max(max).transform(normalize).refine(v => v && !unsafe.test(v),
-  'Keep it brief and remove paths, contact details, links and secrets.');
+const privatePatterns = [
+  /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u,
+  /\/(?:Users|home|private|var|tmp|root|Volumes|Library|mnt|etc)\/|~\/|(?:^|[^\p{L}\p{N}])[a-z]:[\\/]|\\\\[^\\]+\\/iu,
+  /(?:https?|file):\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}/iu,
+  /-----BEGIN .*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-)[\w-]{10,}/iu,
+  /(?:passw(?:or)?d|secret|api[\s_-]*key|(?:access|auth|refresh)[\s_-]*token)\s*[=:]\s*\S+/iu,
+  /\b(?:user|learner|assistant|system)\s*:.*\b(?:user|learner|assistant|system)\s*:/iu,
+];
+
+export function privateText(value) {
+  if (typeof value !== 'string') return false;
+  const candidate = value.normalize('NFKC');
+  return privatePatterns.some(pattern => pattern.test(candidate));
+}
+
+export const short = max => z.string().max(max)
+  .refine(v => v.length <= max && v.trim() && !privateText(v),
+    'Use one short line without transcripts, paths, contact details, links or secrets.')
+  .transform(normalize);
 export const subject = max => short(max).refine(v => /[\p{L}\p{N}]/u.test(v), 'Use a topic or a project name.');
 export const concept = subject(80);
 export const project = subject(64);
@@ -36,59 +51,42 @@ export const noteSchema = z.strictObject({
 });
 
 export const lookupSchema = z.strictObject({
-  topic: subject(100).optional().describe('One short topic. Use a concept rather than a full request.'),
+  topic: subject(100).optional().describe('One short topic. Name the concept in a few words.'),
   project: project.optional().describe('Restrict to this project. Omit for transfer between projects.'),
+  prerequisites: z.array(subject(80)).max(2).optional().describe('Optional background for a new topic. For example, a self-attention explanation could use dot product and softmax. Never include for a memory lookup.'),
   mode: z.enum(['explain', 'check', 'recall']).optional().describe('Default explain. Use check only for requested practice and recall for a memory question.'),
-}).refine(x => x.topic || x.project, 'Name one topic or project.');
-
-const stop = new Set('a an and are at by for from how i in is it me my of on or our the this to we what when why with you your'.split(' '));
-function words(text) {
-  return new Set((key(text).match(/[\p{L}\p{N}]+[+#]*/gu) ?? []).filter(w => !stop.has(w)));
-}
-
-function relevance(note, topic) {
-  if (!topic) return 1;
-  if (key(note.concept) === key(topic)) return 5;
-  if (key(note.project) === key(topic)) return 4;
-  const terms = [...words(topic)];
-  if (terms.length === 0) return 0;
-  // Require all the topic words. A shared word like "order" alone is weak
-  // evidence that a note about arithmetic relates to request order.
-  for (const [value, score] of [[note.concept, 3], [note.project, 2], [note.observation, 1]]) {
-    const tokens = words(value);
-    if (terms.every(t => tokens.has(t))) return score;
-  }
-  return 0;
-}
-
-export function findNotes(notes, { topic, project }) {
-  return notes
-    .filter(n => !project || key(n.project) === key(project))
-    .map(note => ({ note, score: relevance(note, topic) }))
-    .filter(row => row.score)
-    .sort((a, b) => b.score - a.score || b.note.at - a.note.at)
-    .slice(0, 3).map(row => row.note);
-}
+}).refine(x => x.topic || x.project, 'Name one topic or project.')
+  .refine(x => !x.prerequisites?.length || (x.topic && x.mode !== 'recall'),
+    'Use prerequisites only when explaining or practicing a named topic.');
 
 export function brief(notes, query) {
   const mode = query.mode ?? 'explain';
-  const matches = findNotes(notes, query);
+  const { matches, hasMore } = selectNotes(notes, query);
+  const background = matches.some(m => m.prerequisite);
+  const direct = matches.find(m => !m.prerequisite)?.note;
   const guide = {
     explain: 'Answer directly in the current project. Give the reason and one concrete consequence. Skip setup, quizzes and automatic note suggestions.',
     check: 'Ask one short prediction about the current work and wait. If stuck, give one hint or a simpler example. Give feedback, then stop unless asked for more.',
     recall: 'Summarize only what these notes support, including any help. If none match, say so. Do not start a quiz.',
   }[mode];
   return {
-    mode, guide,
-    ...(mode === 'check' && matches.length ? { nextPractice: evidence[matches[0].basis][1] } : {}),
-    notes: matches.map(({ id, concept, project, observation, basis, question, at }) => ({
-      id, concept, project, observation, basis, date: new Date(at).toISOString().slice(0, 10),
-      ...(mode === 'check' && question ? { question } : {}),
-    })),
+    mode,
+    guide: guide + (background ? ' Use prerequisite notes as background only. They do not establish knowledge of the new topic.' : ''),
+    ...(hasMore ? { hasMore: true } : {}),
+    ...(mode === 'check' && direct ? { nextPractice: evidence[direct.basis][1] } : {}),
+    notes: matches.map(({ note, prerequisite }) => {
+      const { id, concept, project, observation, basis, question, at } = note;
+      return {
+        id, concept, project, observation, basis, date: new Date(at).toISOString().slice(0, 10),
+        ...(prerequisite ? { prerequisite } : {}),
+        ...(mode === 'check' && !prerequisite && question ? { question } : {}),
+      };
+    }),
   };
 }
 
 export function summary(note) {
-  return [note.project + ' / ' + note.concept, note.observation, evidence[note.basis][0],
+  const label = note.project === 'General' ? note.concept : note.project + ' / ' + note.concept;
+  return [label, note.observation, evidence[note.basis][0],
     note.question && 'Next time — ' + note.question].filter(Boolean).join(' · ');
 }

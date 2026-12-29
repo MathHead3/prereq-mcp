@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { brief, lookupSchema, noteSchema, NoteError, short, summary } from './learning.js';
+import { brief, key, lookupSchema, noteSchema, NoteError, short, summary } from './learning.js';
 import { Notebook } from './store.js';
 
 export const forgetSchema = z.strictObject({
@@ -76,9 +76,16 @@ export class Session {
       return { status: 'discarded' };
     }
     if (decision === 'revise' && draft.after) {
+      // Revising is also sensitive to changes in another process. Otherwise
+      // a forgotten note could look like a brand-new suggestion after an edit.
+      if (this.book.match(draft.after)?.version !== draft.before?.version) {
+        this.drop(draftId);
+        throw new NoteError('This note changed in another chat. Review it before suggesting an edit.');
+      }
       const edited = { ...draft.after, ...changes };
       if (edited.question === null) delete edited.question;
-      const result = this.propose(edited);
+      const sameTarget = key(edited.project) === key(draft.after.project) && key(edited.concept) === key(draft.after.concept);
+      const result = sameTarget ? this.stage(draft.before, noteSchema.parse(edited)) : this.propose(edited);
       this.drop(draftId);
       return result;
     }

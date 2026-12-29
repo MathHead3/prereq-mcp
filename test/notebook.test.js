@@ -98,7 +98,8 @@ test('cross-project retrieval is relevant, case-insensitive, limited and optiona
   assert.equal(a.recall({ topic: 'request ORDER', project: '  cAtalog ' }).notes[0].project, 'Catalog');
   assert.deepEqual(a.recall({ topic: 'order of operations' }).notes, []);
   assert.deepEqual(a.recall({ topic: 'order', project: 'Other' }).notes, []);
-  assert.deepEqual(a.recall({ topic: 'requests' }).notes, []);
+  assert.equal(a.recall({ topic: 'requests' }).notes.length, 3);
+  assert.deepEqual(a.recall({ topic: 'requester' }).notes, []);
   assert.equal(a.recall({ topic: 'late response' }).notes.length, 3);
   assert.equal(a.recall({ topic: 'the' }).notes.length, 0);
   assert.throws(() => a.recall({}));
@@ -178,4 +179,59 @@ test('a corrupt or linked notebook is never overwritten', { skip: process.platfo
   writeFileSync(db, 'broken data');
   assert.throws(() => save(open()));
   assert.equal(readFileSync(db, 'utf8'), 'broken data');
+});
+
+test('private paths and pasted chat text are rejected before preview or revision', t => {
+  const { open, dir } = fixture(t);
+  const a = open();
+  for (const text of [
+    'I used a file (/home/sample/lesson) here.', 'Run “~/projects/example” in a terminal.',
+    'I opened [C:\\Users\\Example\\exercise].', 'My workspace is at /Volumes/Sample/Project.',
+    'Learner: test me.\nAssistant: Here we go.', 'User: teach me. Assistant: Start here.',
+    'Here is my access_token=not-real.', 'Open a file (／home／example／demo).',
+  ]) {
+    assert.throws(() => a.propose({ ...note, observation: text }), undefined, text);
+  }
+  assert.equal(a.pending.size, 0);
+  const draft = a.propose(note);
+  assert.throws(() => a.resolve({ draftId: draft.draftId, decision: 'revise',
+    changes: { observation: 'Change it to (/tmp/sample.txt)' } }));
+  assert.equal(a.pending.size, 1);
+  assert.equal(apply(a, draft, 'discard').status, 'discarded');
+  assert.equal(existsSync(dir), false);
+});
+
+test('a legacy private field is hidden and can be forgotten without rewriting the original on read', async t => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { open, db } = fixture(t);
+  const a = open();
+  const old = save(a);
+  const clean = save(a, { ...note, concept: 'Event loop', observation: 'I can explain microtasks.' });
+  const legacy = new DatabaseSync(db);
+  try {
+    legacy.prepare('UPDATE notes SET observation=?, question=? WHERE id=?')
+      .run('I wrote my notes in (/tmp/example).', 'What is (/tmp/example)?', old.id);
+    const result = a.recall({ topic: 'Request order', mode: 'check' });
+    assert.equal(result.notes[0].id, old.id);
+    assert.equal(result.notes[0].question, undefined);
+    assert.match(result.notes[0].observation, /hidden/i);
+    assert.doesNotMatch(JSON.stringify(result), /tmp\/example/);
+    assert.equal(a.recall({ topic: 'Event loop' }).notes[0].id, clean.id);
+    assert.match(legacy.prepare('SELECT observation FROM notes WHERE id=?').get(old.id).observation, /tmp\/example/);
+    const drop = a.forget({ id: old.id });
+    assert.doesNotMatch(drop.preview, /tmp\/example/);
+    assert.equal(apply(a, drop, 'forget').status, 'forgotten');
+    assert.equal(a.recall({ topic: 'Event loop' }).notes[0].id, clean.id);
+  } finally { legacy.close(); }
+});
+
+test('revising an outdated proposal cannot turn a forgotten note into a fresh addition', t => {
+  const { open, book } = fixture(t);
+  const a = open(), b = open();
+  const { id } = save(a);
+  const { draftId } = a.propose({ ...note, observation: 'I needed a worked example.' });
+  apply(b, b.forget({ id }), 'forget');
+  assert.throws(() => a.resolve({ draftId, decision: 'revise', changes: { basis: 'choice' } }), /another chat/);
+  assert.equal(a.pending.size, 0);
+  assert.deepEqual(book.all(), []);
 });

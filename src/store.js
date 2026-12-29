@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { key, noteSchema, NoteError } from './learning.js';
+import { key, noteSchema, NoteError, privateText } from './learning.js';
 
 export function dataHome() {
   const dir = process.env.PREREQ_HOME || join(homedir(), '.prereq');
@@ -42,7 +42,16 @@ function openFile(dir, write) {
 function unpack(row) {
   if (!row) return null;
   const { id, version, at, project, concept, observation, basis, question } = row;
-  const checked = noteSchema.safeParse({ project, concept, observation, basis, question: question ?? undefined });
+  // Older versions accepted some accidental pastes. Mask those fields only
+  // in the response. Reading must never migrate or change an approved note.
+  const input = { project, concept, observation, basis, question: question ?? undefined };
+  let checked = noteSchema.safeParse(input);
+  if (!checked.success) {
+    for (const field of ['project', 'concept', 'observation', 'question']) {
+      if (privateText(input[field])) input[field] = field === 'question' ? undefined : '[Private text hidden]';
+    }
+    checked = noteSchema.safeParse(input);
+  }
   if (!checked.success || !Number.isFinite(new Date(at).getTime())) {
     throw new NoteError('A stored note is invalid. Your notes were left untouched.');
   }

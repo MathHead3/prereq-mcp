@@ -4,7 +4,7 @@ See the [one-command installers](../README.md#install-once). A new installation 
 
 ## Verify a release before running it
 
-Download `prereq-mcp.tgz` and `SHA256SUMS` from the [same release](https://github.com/MathHead3/prereq-mcp/releases/tag/v1.0.0). In a clean folder with those two files, run the following on macOS or Linux.
+Download `prereq-mcp.tgz` and `SHA256SUMS` from the [same release](https://github.com/MathHead3/prereq-mcp/releases/tag/v1.1.0). In a clean folder with those two files, run the following on macOS or Linux.
 
 ```sh
 shasum -a 256 -c SHA256SUMS
@@ -29,6 +29,8 @@ npm ci --ignore-scripts
 npm run verify
 node dist/pkg/prereq.cjs setup codex
 ```
+
+With the Codex CLI on your PATH, `npm run test:codex` will exercise the built server in two temporary project threads and restart the client. It uses disposable profiles, calls the MCP tools directly, and starts no model turns.
 
 Use `claude-code` or `claude-desktop` in place of `codex` as needed. To register a live checkout directly, keep the checkout in place and choose one of the following commands. Avoid registering both a bundle and a checkout under the same server name.
 

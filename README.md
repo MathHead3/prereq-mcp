@@ -15,19 +15,19 @@ Use Node.js 22.13+ or a newer LTS. Run the command for your client in a terminal
 **Codex**
 
 ```sh
-npx -y https://github.com/MathHead3/prereq-mcp/releases/download/v1.0.0/prereq-mcp.tgz setup codex
+npx -y https://github.com/MathHead3/prereq-mcp/releases/download/v1.1.0/prereq-mcp.tgz setup codex
 ```
 
 **Claude Code**
 
 ```sh
-npx -y https://github.com/MathHead3/prereq-mcp/releases/download/v1.0.0/prereq-mcp.tgz setup claude-code
+npx -y https://github.com/MathHead3/prereq-mcp/releases/download/v1.1.0/prereq-mcp.tgz setup claude-code
 ```
 
 **Claude Desktop** on macOS or Windows
 
 ```sh
-npx -y https://github.com/MathHead3/prereq-mcp/releases/download/v1.0.0/prereq-mcp.tgz setup claude-desktop
+npx -y https://github.com/MathHead3/prereq-mcp/releases/download/v1.1.0/prereq-mcp.tgz setup claude-desktop
 ```
 
 You can name several clients in one command, for example `setup codex claude-desktop`. Setup copies a self-contained program into `~/.prereq/bin` and registers a local stdio server called `prereq`. The client starts it directly with Node on subsequent launches. Open a fresh Codex chat or restart your Claude client. Your client controls tool permissions.
@@ -43,7 +43,15 @@ You can name several clients in one command, for example `setup codex claude-des
 | Recall in a different project | “Prereq, what do you remember about request order?” |
 | Removal | “Prereq, forget my request order note from Search.” |
 
-The assistant is instructed to stay out of routine coding and debugging. In a requested review, it can ask one prediction, give a hint if needed, then respond to your reasoning. It distinguishes a self-assessment, recognition, help, an independent explanation and independent use. It has no course completion score.
+The assistant is instructed to stay out of ordinary coding and debugging. When you ask for a review, your assistant can ask one prediction, offer a hint if needed and give feedback on your reasoning.
+
+### How a note helps in another project
+
+Suppose you saved “I remember dot products, but projections are rusty.” Later, while building a transformer, you ask **“Prereq, what does `Q @ K.T` do here?”** Your assistant can look up the relevant math in the same call and start from the part you remember.
+
+> Each entry is a dot product. Row 3 compares the third token’s query with every token’s key. If column 7 has the highest score, token 7 is the strongest match for token 3 before masking. The projections are the learned transformations that produced those queries and keys.
+
+The note helps choose the explanation. It doesn’t count as evidence that you’ve already learned attention.
 
 ### You control the notebook
 
