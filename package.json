@@ -1,0 +1,25 @@
+{
+  "name": "prereq-mcp",
+  "version": "1.0.0",
+  "description": "On-demand project explanations, recall and learner-approved notes in Codex and Claude.",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/MathHead3/prereq-mcp.git" },
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "bin": { "prereq-mcp": "src/main.js" },
+  "files": ["src/"],
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node --test test/*.test.js",
+    "build": "node scripts/build.mjs",
+    "verify": "npm test && npm run build && node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
